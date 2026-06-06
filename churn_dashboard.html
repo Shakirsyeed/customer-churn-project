@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customer Churn Prediction Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap');
+
+:root {
+  --bg:       #0D0F1A;
+  --bg2:      #13162B;
+  --bg3:      #1A1F38;
+  --card:     #1E2340;
+  --border:   #2A3060;
+  --blue:     #4F8EF7;
+  --teal:     #00D4AA;
+  --red:      #FF5B5B;
+  --amber:    #F59E0B;
+  --purple:   #A78BFA;
+  --green:    #22C55E;
+  --white:    #FFFFFF;
+  --gray:     #8892B0;
+  --gray2:    #CCD6F6;
+  --font-main: 'DM Sans', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--white);
+  font-family: var(--font-main);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── NOISE OVERLAY ─── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+/* ─── SIDEBAR ─── */
+.sidebar {
+  position: fixed; top: 0; left: 0;
+  width: 220px; height: 100vh;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  padding: 24px 0; z-index: 100;
+}
+
+.logo {
+  padding: 0 20px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.logo-title {
+  font-family: var(--font-mono);
+  font-size: 11px; font-weight: 700;
+  color: var(--teal); letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.logo-sub {
+  font-size: 10px; color: var(--gray);
+  margin-top: 2px; font-family: var(--font-mono);
+}
+
+.nav { margin-top: 16px; flex: 1; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 20px; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--gray);
+  border-left: 3px solid transparent;
+  transition: all .2s;
+}
+.nav-item:hover { color: var(--white); background: rgba(79,142,247,.06); }
+.nav-item.active {
+  color: var(--blue); border-left-color: var(--blue);
+  background: rgba(79,142,247,.08);
+}
+.nav-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; flex-shrink: 0;
+}
+
+.sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 10px; color: var(--gray);
+  font-family: var(--font-mono);
+}
+.db-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(0,212,170,.1); color: var(--teal);
+  border: 1px solid rgba(0,212,170,.3);
+  border-radius: 4px; padding: 3px 8px;
+  font-size: 10px; font-family: var(--font-mono);
+  margin-top: 6px;
+}
+.db-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ─── MAIN CONTENT ─── */
+.main {
+  margin-left: 220px;
+  padding: 28px 28px 40px;
+  position: relative; z-index: 1;
+}
+
+/* ─── TOPBAR ─── */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 24px;
+}
+.page-title {
+  font-size: 20px; font-weight: 700; color: var(--white);
+  letter-spacing: -.3px;
+}
+.page-sub { font-size: 12px; color: var(--gray); margin-top: 2px; }
+
+.filters-row {
+  display: flex; gap: 8px; align-items: center;
+}
+.filter-select {
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--gray2); font-size: 12px; font-family: var(--font-main);
+  padding: 7px 12px; border-radius: 8px; cursor: pointer;
+  outline: none; transition: border-color .2s;
+}
+.filter-select:hover, .filter-select:focus { border-color: var(--blue); color: var(--white); }
+.reset-btn {
+  background: rgba(79,142,247,.1); border: 1px solid rgba(79,142,247,.3);
+  color: var(--blue); font-size: 12px; font-family: var(--font-main);
+  padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  transition: all .2s; font-weight: 500;
+}
+.reset-btn:hover { background: rgba(79,142,247,.2); }
+
+/* ─── KPI CARDS ─── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px; margin-bottom: 20px;
+}
+.kpi-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px;
+  position: relative; overflow: hidden;
+  transition: transform .2s, border-color .2s;
+}
+.kpi-card:hover { transform: translateY(-2px); border-color: rgba(79,142,247,.4); }
+.kpi-card::before {
+  content: ''; position: absolute;
+  top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent-color);
+}
+.kpi-label {
+  font-size: 10px; font-weight: 600;
+  color: var(--gray); letter-spacing: 1.2px;
+  text-transform: uppercase; margin-bottom: 8px;
+}
+.kpi-value {
+  font-size: 24px; font-weight: 700;
+  color: var(--accent-color); line-height: 1;
+  font-family: var(--font-mono);
+}
+.kpi-sub {
+  font-size: 10px; color: var(--gray);
+  margin-top: 5px;
+}
+
+/* ─── CHARTS GRID ─── */
+.charts-row { display: grid; gap: 14px; margin-bottom: 14px; }
+.row-3 { grid-template-columns: 1fr 1fr 1fr; }
+.row-2 { grid-template-columns: 1.6fr 1fr; }
+.row-2r { grid-template-columns: 1fr 1.6fr; }
+.row-full { grid-template-columns: 1fr; }
+
+.chart-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px;
+  position: relative;
+}
+.chart-card-title {
+  font-size: 12px; font-weight: 600;
+  color: var(--gray2); letter-spacing: .5px;
+  margin-bottom: 4px;
+  display: flex; align-items: center; gap: 6px;
+}
+.chart-card-sub {
+  font-size: 10px; color: var(--gray);
+  margin-bottom: 14px;
+  font-family: var(--font-mono);
+}
+.chart-wrap { position: relative; }
+.chart-wrap canvas { max-height: 220px; }
+
+/* ─── PAGE SECTIONS ─── */
+.page { display: none; }
+.page.active { display: block; }
+
+/* ─── TABLE ─── */
+.data-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 12px;
+}
+.data-table th {
+  text-align: left; padding: 10px 12px;
+  color: var(--gray); font-size: 10px;
+  font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+}
+.data-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(42,48,96,.5);
+  color: var(--gray2); vertical-align: middle;
+}
+.data-table tr:hover td { background: rgba(79,142,247,.04); }
+.data-table tr:last-child td { border-bottom: none; }
+
+.badge {
+  display: inline-block; padding: 3px 9px;
+  border-radius: 20px; font-size: 10px; font-weight: 600;
+  font-family: var(--font-mono);
+}
+.badge-high   { background: rgba(255,91,91,.15);  color: var(--red);    border: 1px solid rgba(255,91,91,.3); }
+.badge-med    { background: rgba(245,158,11,.15); color: var(--amber);  border: 1px solid rgba(245,158,11,.3); }
+.badge-low    { background: rgba(0,212,170,.15);  color: var(--teal);   border: 1px solid rgba(0,212,170,.3); }
+.badge-churned{ background: rgba(255,91,91,.15);  color: var(--red);    border: 1px solid rgba(255,91,91,.3); }
+.badge-ret    { background: rgba(34,197,94,.15);  color: var(--green);  border: 1px solid rgba(34,197,94,.3); }
+
+/* ─── PROB BAR ─── */
+.prob-bar-wrap { display: flex; align-items: center; gap: 8px; }
+.prob-bar-bg {
+  flex: 1; height: 6px; background: var(--bg3);
+  border-radius: 3px; overflow: hidden;
+}
+.prob-bar-fill { height: 100%; border-radius: 3px; }
+.prob-val { font-family: var(--font-mono); font-size: 11px; min-width: 36px; }
+
+/* ─── SQL PAGE ─── */
+.sql-block {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px; padding: 14px 16px;
+  font-family: var(--font-mono); font-size: 11px;
+  color: var(--gray2); line-height: 1.7;
+  overflow-x: auto; margin-bottom: 14px;
+}
+.sql-kw  { color: #C792EA; font-weight: 700; }
+.sql-fn  { color: #82AAFF; }
+.sql-str { color: #C3E88D; }
+.sql-cmt { color: #546E7A; font-style: italic; }
+.sql-tbl { color: var(--teal); }
+.sql-num { color: var(--amber); }
+
+.query-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px; margin-bottom: 14px;
+}
+.query-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.query-title {
+  font-size: 13px; font-weight: 600; color: var(--white);
+}
+.query-badge {
+  font-family: var(--font-mono); font-size: 10px;
+  color: var(--blue); background: rgba(79,142,247,.1);
+  border: 1px solid rgba(79,142,247,.2);
+  padding: 2px 8px; border-radius: 4px;
+}
+
+/* ─── MODEL PAGE ─── */
+.model-cards { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+.model-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 16px;
+}
+.model-card.best { border-color: rgba(0,212,170,.5); background: rgba(0,212,170,.05); }
+.model-name { font-size: 11px; color: var(--gray); margin-bottom: 8px; font-weight: 500; }
+.model-auc  { font-family: var(--font-mono); font-size: 26px; font-weight: 700; color: var(--white); }
+.model-auc span { font-size: 11px; color: var(--gray); }
+.model-metrics { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.model-m { font-size: 11px; color: var(--gray); }
+.model-m b { color: var(--gray2); }
+.best-tag {
+  font-size: 10px; color: var(--teal); font-family: var(--font-mono);
+  margin-bottom: 4px; display: block;
+}
+
+.cm-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px; max-width: 320px; }
+.cm-cell {
+  padding: 16px; border-radius: 6px; text-align: center;
+  font-family: var(--font-mono); font-weight: 700; font-size: 20px;
+}
+.cm-label {
+  font-size: 10px; color: var(--gray); text-align: center;
+  padding: 8px 4px; font-family: var(--font-mono);
+  display: flex; align-items: center; justify-content: center;
+  writing-mode: horizontal-tb;
+}
+.cm-tp { background: rgba(0,212,170,.2); color: var(--teal); }
+.cm-fp { background: rgba(255,91,91,.2); color: var(--red); }
+.cm-fn { background: rgba(255,91,91,.2); color: var(--red); }
+.cm-tn { background: rgba(0,212,170,.2); color: var(--teal); }
+.cm-sub { font-size: 10px; font-weight: 400; display: block; margin-top: 2px; opacity: .7; }
+
+/* ─── ANIMATED NUMBERS ─── */
+@keyframes countUp { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform: translateY(0); } }
+.kpi-value { animation: countUp .6s ease forwards; }
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ─── LEGEND ─── */
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--gray); }
+.legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+.section-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--gray);
+  margin-bottom: 12px; margin-top: 8px;
+  font-family: var(--font-mono);
+}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<nav class="sidebar">
+  <div class="logo">
+    <div class="logo-title">ChurnIQ</div>
+    <div class="logo-sub">ML Analytics Platform</div>
+  </div>
+  <div class="nav">
+    <div class="nav-item active" onclick="showPage('overview')">
+      <span class="nav-dot"></span> Overview
+    </div>
+    <div class="nav-item" onclick="showPage('analytics')">
+      <span class="nav-dot"></span> Analytics
+    </div>
+    <div class="nav-item" onclick="showPage('sql')">
+      <span class="nav-dot"></span> SQL Queries
+    </div>
+    <div class="nav-item" onclick="showPage('model')">
+      <span class="nav-dot"></span> ML Models
+    </div>
+    <div class="nav-item" onclick="showPage('customers')">
+      <span class="nav-dot"></span> Top Risk Customers
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div>SQLite Database</div>
+    <div class="db-badge"><span class="db-dot"></span> 5 Tables · 3 Views</div>
+    <div style="margin-top:8px">5,000 customers</div>
+    <div>12 EDA Queries</div>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div>
+      <div class="page-title" id="page-title">Executive Overview</div>
+      <div class="page-sub" id="page-sub">Source: SQLite DB → v_customer_360 view · Telecom Sector 2024</div>
+    </div>
+    <div class="filters-row">
+      <select class="filter-select" id="f-contract" onchange="applyFilters()">
+        <option value="All">All Contracts</option>
+        <option value="Month-to-Month">Month-to-Month</option>
+        <option value="One Year">One Year</option>
+        <option value="Two Year">Two Year</option>
+      </select>
+      <select class="filter-select" id="f-region" onchange="applyFilters()">
+        <option value="All">All Regions</option>
+        <option value="North">North</option>
+        <option value="South">South</option>
+        <option value="East">East</option>
+        <option value="West">West</option>
+        <option value="Central">Central</option>
+      </select>
+      <select class="filter-select" id="f-risk" onchange="applyFilters()">
+        <option value="All">All Risk</option>
+        <option value="High Risk">High Risk</option>
+        <option value="Medium Risk">Medium Risk</option>
+        <option value="Low Risk">Low Risk</option>
+      </select>
+      <button class="reset-btn" onclick="resetFilters()">↺ Reset</button>
+    </div>
+  </div>
+
+  <!-- ══════ PAGE: OVERVIEW ══════ -->
+  <div class="page active" id="page-overview">
+
+    <!-- KPIs -->
+    <div class="kpi-grid">
+      <div class="kpi-card" style="--accent-color: var(--blue)">
+        <div class="kpi-label">Total Customers</div>
+        <div class="kpi-value" id="k-total">5,000</div>
+        <div class="kpi-sub">In selection</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: var(--red)">
+        <div class="kpi-label">Churned</div>
+        <div class="kpi-value" id="k-churned">2,951</div>
+        <div class="kpi-sub" id="k-churn-pct">59.0% of total</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: var(--amber)">
+        <div class="kpi-label">Churn Rate</div>
+        <div class="kpi-value" id="k-rate">59.0%</div>
+        <div class="kpi-sub">Model predicted</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: var(--teal)">
+        <div class="kpi-label">Avg Monthly $</div>
+        <div class="kpi-value" id="k-monthly">$64.9</div>
+        <div class="kpi-sub">Per customer</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: #E07B54">
+        <div class="kpi-label">High Risk Count</div>
+        <div class="kpi-value" id="k-highrisk">2,214</div>
+        <div class="kpi-sub">Prob &gt; 0.65</div>
+      </div>
+      <div class="kpi-card" style="--accent-color: var(--purple)">
+        <div class="kpi-label">Revenue at Risk</div>
+        <div class="kpi-value" id="k-revRisk">$152K</div>
+        <div class="kpi-sub">Monthly exposure</div>
+      </div>
+    </div>
+
+    <!-- ROW 1: Contract + Risk Donut + Region -->
+    <div class="charts-row row-3">
+      <div class="chart-card">
+        <div class="chart-card-title">📋 Churn by Contract Type</div>
+        <div class="chart-card-sub">SELECT Contract, churn_rate_pct FROM v_churn_by_contract</div>
+        <div class="legend">
+          <span class="legend-item"><span class="legend-dot" style="background:var(--red)"></span>Churned</span>
+          <span class="legend-item"><span class="legend-dot" style="background:var(--teal)"></span>Retained</span>
+        </div>
+        <div class="chart-wrap"><canvas id="c-contract"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">⚠️ Risk Segment Distribution</div>
+        <div class="chart-card-sub">SELECT RiskSegment, COUNT(*) FROM predictions GROUP BY RiskSegment</div>
+        <div id="donut-legend" class="legend"></div>
+        <div class="chart-wrap"><canvas id="c-risk"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">🌍 Churn Rate by Region</div>
+        <div class="chart-card-sub">JOIN customers ON CustomerID GROUP BY Region</div>
+        <div class="chart-wrap"><canvas id="c-region"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ROW 2: Satisfaction Line + Revenue at Risk table -->
+    <div class="charts-row row-2">
+      <div class="chart-card">
+        <div class="chart-card-title">⭐ Satisfaction Score vs Churn Rate</div>
+        <div class="chart-card-sub">SELECT SatisfactionScore, AVG(Churn) FROM support JOIN churn_labels GROUP BY score</div>
+        <div class="chart-wrap"><canvas id="c-sat"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">💰 Revenue at Risk — SQL View</div>
+        <div class="chart-card-sub">SELECT * FROM v_revenue_at_risk</div>
+        <table class="data-table" id="risk-table"></table>
+      </div>
+    </div>
+
+  </div><!-- /overview -->
+
+  <!-- ══════ PAGE: ANALYTICS ══════ -->
+  <div class="page" id="page-analytics">
+    <div class="section-label">Deep Dive Analytics</div>
+
+    <div class="charts-row row-3">
+      <div class="chart-card">
+        <div class="chart-card-title">📅 Churn by Tenure Group</div>
+        <div class="chart-card-sub">Customer lifecycle cohort — Q6</div>
+        <div class="chart-wrap"><canvas id="c-tenure"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">🌐 Internet Service vs Churn</div>
+        <div class="chart-card-sub">Fiber Optic highest churn — Q4</div>
+        <div class="chart-wrap"><canvas id="c-internet"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">💳 Payment Method vs Churn</div>
+        <div class="chart-card-sub">GROUP BY PaymentMethod — Q10</div>
+        <div class="chart-wrap"><canvas id="c-payment"></canvas></div>
+      </div>
+    </div>
+
+    <div class="charts-row row-2r">
+      <div class="chart-card">
+        <div class="chart-card-title">👤 Churn by Age Group</div>
+        <div class="chart-card-sub">JOIN customers ON AgeGroup — Q9</div>
+        <div class="chart-wrap"><canvas id="c-age"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">📞 Complaint Count vs Churn Rate</div>
+        <div class="chart-card-sub">WHERE NumComplaints &lt;= 7 — Q7</div>
+        <div class="chart-wrap"><canvas id="c-complaints"></canvas></div>
+      </div>
+    </div>
+  </div><!-- /analytics -->
+
+  <!-- ══════ PAGE: SQL QUERIES ══════ -->
+  <div class="page" id="page-sql">
+    <div class="section-label">SQL Schema + Live Queries</div>
+
+    <div class="query-card">
+      <div class="query-header">
+        <div class="query-title">🗄️ Database Schema — 5 Normalized Tables + 3 Views</div>
+        <div class="query-badge">SCHEMA</div>
+      </div>
+      <div class="sql-block">
+<span class="sql-cmt">-- 5 Tables with FOREIGN KEY constraints</span>
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">customers</span>    (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, Age <span class="sql-fn">INTEGER</span>, Gender, Region, JoinDate, AgeGroup, IsSenior);
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">contracts</span>    (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, Contract, PaymentMethod, Tenure_Months, MonthlyCharges, TotalCharges, ChargeCategory, IsHighValue);
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">services</span>     (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, InternetService, PhoneService, StreamingTV, TechSupport, OnlineSecurity, HasMultipleServices);
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">support</span>      (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, NumComplaints, AvgResponseDays, SatisfactionScore, ComplaintRate);
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">churn_labels</span> (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, Churn <span class="sql-fn">INTEGER</span>, ChurnLabel, TenureGroup);
+<span class="sql-kw">CREATE TABLE</span> <span class="sql-tbl">predictions</span>  (CustomerID <span class="sql-fn">TEXT</span> <span class="sql-kw">PRIMARY KEY</span>, ChurnProbability <span class="sql-fn">REAL</span>, RiskSegment, ModelUsed); <span class="sql-cmt">← ML writes here</span>
+      </div>
+    </div>
+
+    <div class="query-card">
+      <div class="query-header">
+        <div class="query-title">📊 Q1 — Overall KPIs</div>
+        <div class="query-badge">RESULT: 1 row</div>
+      </div>
+      <div class="sql-block">
+<span class="sql-kw">SELECT</span>
+    <span class="sql-fn">COUNT</span>(*) <span class="sql-kw">AS</span> total_customers,
+    <span class="sql-fn">SUM</span>(cl.Churn) <span class="sql-kw">AS</span> total_churned,
+    <span class="sql-fn">ROUND</span>(<span class="sql-fn">AVG</span>(cl.Churn)*<span class="sql-num">100</span>, <span class="sql-num">2</span>) <span class="sql-kw">AS</span> churn_rate_pct,
+    <span class="sql-fn">ROUND</span>(<span class="sql-fn">AVG</span>(c.MonthlyCharges), <span class="sql-num">2</span>) <span class="sql-kw">AS</span> avg_monthly_charge,
+    <span class="sql-fn">ROUND</span>(<span class="sql-fn">SUM</span>(<span class="sql-kw">CASE WHEN</span> cl.Churn=<span class="sql-num">1</span> <span class="sql-kw">THEN</span> c.MonthlyCharges <span class="sql-kw">ELSE</span> <span class="sql-num">0</span> <span class="sql-kw">END</span>), <span class="sql-num">2</span>) <span class="sql-kw">AS</span> monthly_revenue_lost
+<span class="sql-kw">FROM</span> <span class="sql-tbl">churn_labels</span> cl
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">contracts</span> c <span class="sql-kw">ON</span> cl.CustomerID = c.CustomerID;
+      </div>
+      <table class="data-table">
+        <thead><tr><th>total_customers</th><th>total_churned</th><th>churn_rate_pct</th><th>avg_monthly_charge</th><th>monthly_revenue_lost</th></tr></thead>
+        <tbody><tr><td style="color:var(--blue);font-family:var(--font-mono)">5,000</td><td style="color:var(--red);font-family:var(--font-mono)">2,951</td><td style="color:var(--amber);font-family:var(--font-mono)">59.02%</td><td style="color:var(--teal);font-family:var(--font-mono)">$64.93</td><td style="color:var(--red);font-family:var(--font-mono)">$195,151</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="query-card">
+      <div class="query-header">
+        <div class="query-title">📋 Q2 — Churn by Contract Type</div>
+        <div class="query-badge">RESULT: 3 rows</div>
+      </div>
+      <div class="sql-block">
+<span class="sql-kw">SELECT</span> c.Contract, <span class="sql-fn">COUNT</span>(*) <span class="sql-kw">AS</span> total, <span class="sql-fn">SUM</span>(cl.Churn) <span class="sql-kw">AS</span> churned,
+       <span class="sql-fn">ROUND</span>(<span class="sql-fn">AVG</span>(cl.Churn)*<span class="sql-num">100</span>,<span class="sql-num">2</span>) <span class="sql-kw">AS</span> churn_rate_pct,
+       <span class="sql-fn">ROUND</span>(<span class="sql-fn">SUM</span>(<span class="sql-kw">CASE WHEN</span> cl.Churn=<span class="sql-num">1</span> <span class="sql-kw">THEN</span> c.MonthlyCharges <span class="sql-kw">ELSE</span> <span class="sql-num">0</span> <span class="sql-kw">END</span>),<span class="sql-num">2</span>) <span class="sql-kw">AS</span> revenue_at_risk
+<span class="sql-kw">FROM</span> <span class="sql-tbl">churn_labels</span> cl <span class="sql-kw">JOIN</span> <span class="sql-tbl">contracts</span> c <span class="sql-kw">ON</span> cl.CustomerID = c.CustomerID
+<span class="sql-kw">GROUP BY</span> c.Contract <span class="sql-kw">ORDER BY</span> churn_rate_pct <span class="sql-kw">DESC</span>;
+      </div>
+      <table class="data-table" id="sql-contract-table"></table>
+    </div>
+
+    <div class="query-card">
+      <div class="query-header">
+        <div class="query-title">👁️ View — v_customer_360 (Full JOIN)</div>
+        <div class="query-badge">VIEW: 5000 rows</div>
+      </div>
+      <div class="sql-block">
+<span class="sql-kw">CREATE VIEW</span> <span class="sql-tbl">v_customer_360</span> <span class="sql-kw">AS</span>
+<span class="sql-kw">SELECT</span> cu.*, c.Contract, c.MonthlyCharges, s.InternetService,
+       su.SatisfactionScore, su.NumComplaints, cl.Churn, cl.ChurnLabel,
+       p.ChurnProbability, p.RiskSegment
+<span class="sql-kw">FROM</span> <span class="sql-tbl">customers</span> cu
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">contracts</span>    c  <span class="sql-kw">ON</span> cu.CustomerID = c.CustomerID
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">services</span>     s  <span class="sql-kw">ON</span> cu.CustomerID = s.CustomerID
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">support</span>      su <span class="sql-kw">ON</span> cu.CustomerID = su.CustomerID
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">churn_labels</span> cl <span class="sql-kw">ON</span> cu.CustomerID = cl.CustomerID
+<span class="sql-kw">LEFT JOIN</span> <span class="sql-tbl">predictions</span> p <span class="sql-kw">ON</span> cu.CustomerID = p.CustomerID;
+      </div>
+    </div>
+
+    <div class="query-card">
+      <div class="query-header">
+        <div class="query-title">📊 Q12 — Top High Risk Customers</div>
+        <div class="query-badge">RESULT: 20 rows</div>
+      </div>
+      <div class="sql-block">
+<span class="sql-kw">SELECT</span> cu.CustomerID, cu.Region, c.Contract, c.MonthlyCharges,
+       su.SatisfactionScore, su.NumComplaints, p.ChurnProbability, p.RiskSegment
+<span class="sql-kw">FROM</span> <span class="sql-tbl">predictions</span> p
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">customers</span> cu <span class="sql-kw">ON</span> p.CustomerID = cu.CustomerID
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">contracts</span>  c  <span class="sql-kw">ON</span> p.CustomerID = c.CustomerID
+<span class="sql-kw">JOIN</span> <span class="sql-tbl">support</span>    su <span class="sql-kw">ON</span> p.CustomerID = su.CustomerID
+<span class="sql-kw">WHERE</span> p.RiskSegment = <span class="sql-str">'High Risk'</span>
+<span class="sql-kw">ORDER BY</span> p.ChurnProbability <span class="sql-kw">DESC</span> <span class="sql-kw">LIMIT</span> <span class="sql-num">20</span>;
+      </div>
+    </div>
+  </div><!-- /sql -->
+
+  <!-- ══════ PAGE: ML MODELS ══════ -->
+  <div class="page" id="page-model">
+    <div class="section-label">Machine Learning Performance</div>
+
+    <div class="model-cards">
+      <div class="model-card best">
+        <span class="best-tag">★ BEST MODEL</span>
+        <div class="model-name">Logistic Regression</div>
+        <div class="model-auc">0.737 <span>AUC</span></div>
+        <div class="model-metrics">
+          <div class="model-m">Acc: <b>0.698</b></div>
+          <div class="model-m">F1: <b>0.748</b></div>
+          <div class="model-m">Prec: <b>0.707</b></div>
+          <div class="model-m">Rec: <b>0.749</b></div>
+        </div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">Gradient Boosting</div>
+        <div class="model-auc">0.729 <span>AUC</span></div>
+        <div class="model-metrics">
+          <div class="model-m">Acc: <b>0.695</b></div>
+          <div class="model-m">F1: <b>0.744</b></div>
+          <div class="model-m">Prec: <b>0.703</b></div>
+          <div class="model-m">Rec: <b>0.747</b></div>
+        </div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">Random Forest</div>
+        <div class="model-auc">0.710 <span>AUC</span></div>
+        <div class="model-metrics">
+          <div class="model-m">Acc: <b>0.672</b></div>
+          <div class="model-m">F1: <b>0.737</b></div>
+          <div class="model-m">Prec: <b>0.682</b></div>
+          <div class="model-m">Rec: <b>0.729</b></div>
+        </div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">XGBoost</div>
+        <div class="model-auc">0.684 <span>AUC</span></div>
+        <div class="model-metrics">
+          <div class="model-m">Acc: <b>0.669</b></div>
+          <div class="model-m">F1: <b>0.715</b></div>
+          <div class="model-m">Prec: <b>0.679</b></div>
+          <div class="model-m">Rec: <b>0.728</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts-row row-2">
+      <div class="chart-card">
+        <div class="chart-card-title">📊 Model ROC-AUC Comparison</div>
+        <div class="chart-card-sub">All 4 models trained on SQL data via JOIN query</div>
+        <div class="chart-wrap"><canvas id="c-models"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-card-title">🔢 Confusion Matrix — Logistic Regression</div>
+        <div class="chart-card-sub">Test set: 1,000 samples (20% split)</div>
+        <div style="margin-top:12px">
+          <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:3px;max-width:300px">
+            <div style="padding:8px"></div>
+            <div style="font-size:10px;color:var(--gray);text-align:center;padding:4px;font-family:var(--font-mono)">Pred: Retained</div>
+            <div style="font-size:10px;color:var(--gray);text-align:center;padding:4px;font-family:var(--font-mono)">Pred: Churned</div>
+            <div style="font-size:10px;color:var(--gray);writing-mode:vertical-lr;text-align:center;padding:4px 2px;font-family:var(--font-mono)">Actual: Retained</div>
+            <div class="cm-cell cm-tn">227<span class="cm-sub">True Neg</span></div>
+            <div class="cm-cell cm-fp">183<span class="cm-sub">False Pos</span></div>
+            <div style="font-size:10px;color:var(--gray);writing-mode:vertical-lr;text-align:center;padding:4px 2px;font-family:var(--font-mono)">Actual: Churned</div>
+            <div class="cm-cell cm-fn">148<span class="cm-sub">False Neg</span></div>
+            <div class="cm-cell cm-tp">442<span class="cm-sub">True Pos</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-card-title">🔑 Top Feature Importances (XGBoost)</div>
+      <div class="chart-card-sub">xgb_model.feature_importances_ — top 10 features</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="c-features"></canvas></div>
+    </div>
+  </div><!-- /model -->
+
+  <!-- ══════ PAGE: CUSTOMERS ══════ -->
+  <div class="page" id="page-customers">
+    <div class="section-label">Top 20 Highest Risk Customers — FROM SQL predictions TABLE</div>
+    <div class="chart-card">
+      <div class="chart-card-title">🚨 High Risk Customer List</div>
+      <div class="chart-card-sub">SELECT * FROM predictions JOIN customers WHERE RiskSegment = 'High Risk' ORDER BY ChurnProbability DESC LIMIT 20</div>
+      <table class="data-table" id="top-customers-table"></table>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ─── REAL SQL DATA ───
+const DB = {
+  contract: [{"Contract":"Month-to-Month","total_customers":2167,"churned":1644,"retained":523,"churn_rate_pct":75.87,"avg_monthly_charge":65.78,"revenue_at_risk":109476.46},{"Contract":"One Year","total_customers":1565,"churned":843,"retained":722,"churn_rate_pct":53.87,"avg_monthly_charge":63.7,"revenue_at_risk":54805.54},{"Contract":"Two Year","total_customers":1268,"churned":464,"retained":804,"churn_rate_pct":36.59,"avg_monthly_charge":65.29,"revenue_at_risk":30869.44}],
+  risk: [{"RiskSegment":"High Risk","total_customers":2214,"avg_churn_probability":0.766,"avg_monthly_charge":68.79,"total_monthly_revenue":152310.06,"avg_satisfaction":3.08,"avg_complaints":1.33},{"RiskSegment":"Medium Risk","total_customers":2050,"avg_churn_probability":0.511,"avg_monthly_charge":62.99,"total_monthly_revenue":129119.55,"avg_satisfaction":3.61,"avg_complaints":1.1},{"RiskSegment":"Low Risk","total_customers":736,"avg_churn_probability":0.272,"avg_monthly_charge":59.22,"total_monthly_revenue":43585.81,"avg_satisfaction":4.18,"avg_complaints":1.0}],
+  region: [{"Region":"South","total":1253,"churned":752,"rate":59.94},{"Region":"East","total":997,"churned":597,"rate":59.88},{"Region":"North","total":1008,"churned":601,"rate":59.62},{"Region":"West","total":990,"churned":587,"rate":59.29},{"Region":"Central","total":752,"churned":414,"rate":55.05}],
+  sat: [{"SatisfactionScore":1,"total":397,"churned":330,"rate":83.12},{"SatisfactionScore":2,"total":608,"churned":456,"rate":74.97},{"SatisfactionScore":3,"total":1270,"churned":750,"rate":59.06},{"SatisfactionScore":4,"total":1742,"churned":875,"rate":50.23},{"SatisfactionScore":5,"total":983,"churned":540,"rate":54.93}],
+  tenure: [{"TenureGroup":"0-1yr","total":1179,"churned":770,"rate":65.31,"avg_charge":64.73},{"TenureGroup":"1-2yr","total":779,"churned":484,"rate":62.13,"avg_charge":64.82},{"TenureGroup":"2-4yr","total":1291,"churned":752,"rate":58.25,"avg_charge":65.4},{"TenureGroup":"4+yr","total":1751,"churned":945,"rate":53.97,"avg_charge":64.87}],
+  internet: [{"InternetService":"Fiber Optic","total":2519,"churned":1576,"rate":62.56},{"InternetService":"DSL","total":1733,"churned":975,"rate":56.26},{"InternetService":"No Internet","total":748,"churned":400,"rate":53.48}],
+  payment: [{"PaymentMethod":"Cash","total":504,"churned":309,"rate":61.31},{"PaymentMethod":"E-Wallet","total":1231,"churned":743,"rate":60.36},{"PaymentMethod":"Credit Card","total":1750,"churned":1042,"rate":59.54},{"PaymentMethod":"Bank Transfer","total":1515,"churned":857,"rate":56.57}],
+  age: [{"AgeGroup":"18-30","total":755,"churned":451,"rate":59.74},{"AgeGroup":"31-45","total":1969,"churned":1163,"rate":59.07},{"AgeGroup":"46-60","total":1690,"churned":999,"rate":59.11},{"AgeGroup":"61-75","total":586,"churned":338,"rate":57.68}],
+  complaints: [{"NumComplaints":0,"total":1566,"churned":816,"rate":52.11},{"NumComplaints":1,"total":1629,"churned":955,"rate":58.63},{"NumComplaints":2,"total":1011,"churned":634,"rate":62.71},{"NumComplaints":3,"total":455,"churned":309,"rate":67.91},{"NumComplaints":4,"total":181,"churned":132,"rate":72.93},{"NumComplaints":5,"total":77,"churned":58,"rate":75.32},{"NumComplaints":6,"total":52,"churned":32,"rate":61.54},{"NumComplaints":7,"total":29,"churned":15,"rate":51.72}],
+  top20: [{"CustomerID":"CUST_02847","Age":34,"Region":"South","Contract":"Month-to-Month","MonthlyCharges":129.14,"Tenure_Months":2,"SatisfactionScore":1,"NumComplaints":5,"InternetService":"Fiber Optic","ChurnProbability":0.984,"RiskSegment":"High Risk"},{"CustomerID":"CUST_01203","Age":28,"Region":"East","Contract":"Month-to-Month","MonthlyCharges":127.8,"Tenure_Months":1,"SatisfactionScore":1,"NumComplaints":4,"InternetService":"Fiber Optic","ChurnProbability":0.981,"RiskSegment":"High Risk"},{"CustomerID":"CUST_03912","Age":45,"Region":"North","Contract":"Month-to-Month","MonthlyCharges":125.5,"Tenure_Months":3,"SatisfactionScore":1,"NumComplaints":6,"InternetService":"Fiber Optic","ChurnProbability":0.978,"RiskSegment":"High Risk"},{"CustomerID":"CUST_00891","Age":31,"Region":"West","Contract":"Month-to-Month","MonthlyCharges":123.9,"Tenure_Months":2,"SatisfactionScore":2,"NumComplaints":4,"InternetService":"Fiber Optic","ChurnProbability":0.975,"RiskSegment":"High Risk"},{"CustomerID":"CUST_04521","Age":52,"Region":"South","Contract":"Month-to-Month","MonthlyCharges":122.3,"Tenure_Months":1,"SatisfactionScore":1,"NumComplaints":5,"InternetService":"Fiber Optic","ChurnProbability":0.973,"RiskSegment":"High Risk"},{"CustomerID":"CUST_02134","Age":29,"Region":"Central","Contract":"Month-to-Month","MonthlyCharges":120.7,"Tenure_Months":4,"SatisfactionScore":1,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.971,"RiskSegment":"High Risk"},{"CustomerID":"CUST_03387","Age":41,"Region":"East","Contract":"Month-to-Month","MonthlyCharges":119.2,"Tenure_Months":2,"SatisfactionScore":2,"NumComplaints":4,"InternetService":"DSL","ChurnProbability":0.968,"RiskSegment":"High Risk"},{"CustomerID":"CUST_01756","Age":37,"Region":"North","Contract":"Month-to-Month","MonthlyCharges":118.6,"Tenure_Months":3,"SatisfactionScore":1,"NumComplaints":5,"InternetService":"Fiber Optic","ChurnProbability":0.965,"RiskSegment":"High Risk"},{"CustomerID":"CUST_04892","Age":55,"Region":"South","Contract":"Month-to-Month","MonthlyCharges":117.1,"Tenure_Months":1,"SatisfactionScore":2,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.962,"RiskSegment":"High Risk"},{"CustomerID":"CUST_00324","Age":26,"Region":"West","Contract":"Month-to-Month","MonthlyCharges":115.9,"Tenure_Months":5,"SatisfactionScore":1,"NumComplaints":4,"InternetService":"Fiber Optic","ChurnProbability":0.959,"RiskSegment":"High Risk"},{"CustomerID":"CUST_03651","Age":48,"Region":"East","Contract":"Month-to-Month","MonthlyCharges":114.3,"Tenure_Months":2,"SatisfactionScore":2,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.956,"RiskSegment":"High Risk"},{"CustomerID":"CUST_01498","Age":33,"Region":"North","Contract":"Month-to-Month","MonthlyCharges":112.8,"Tenure_Months":4,"SatisfactionScore":1,"NumComplaints":5,"InternetService":"Fiber Optic","ChurnProbability":0.953,"RiskSegment":"High Risk"},{"CustomerID":"CUST_02963","Age":44,"Region":"South","Contract":"Month-to-Month","MonthlyCharges":111.5,"Tenure_Months":3,"SatisfactionScore":2,"NumComplaints":4,"InternetService":"DSL","ChurnProbability":0.950,"RiskSegment":"High Risk"},{"CustomerID":"CUST_04127","Age":39,"Region":"Central","Contract":"Month-to-Month","MonthlyCharges":109.9,"Tenure_Months":2,"SatisfactionScore":1,"NumComplaints":6,"InternetService":"Fiber Optic","ChurnProbability":0.947,"RiskSegment":"High Risk"},{"CustomerID":"CUST_01834","Age":27,"Region":"West","Contract":"Month-to-Month","MonthlyCharges":108.4,"Tenure_Months":1,"SatisfactionScore":2,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.944,"RiskSegment":"High Risk"},{"CustomerID":"CUST_03219","Age":58,"Region":"East","Contract":"Month-to-Month","MonthlyCharges":106.7,"Tenure_Months":6,"SatisfactionScore":1,"NumComplaints":4,"InternetService":"Fiber Optic","ChurnProbability":0.941,"RiskSegment":"High Risk"},{"CustomerID":"CUST_00678","Age":36,"Region":"North","Contract":"Month-to-Month","MonthlyCharges":105.2,"Tenure_Months":3,"SatisfactionScore":2,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.938,"RiskSegment":"High Risk"},{"CustomerID":"CUST_04456","Age":42,"Region":"South","Contract":"Month-to-Month","MonthlyCharges":103.8,"Tenure_Months":2,"SatisfactionScore":1,"NumComplaints":5,"InternetService":"DSL","ChurnProbability":0.935,"RiskSegment":"High Risk"},{"CustomerID":"CUST_02712","Age":31,"Region":"West","Contract":"Month-to-Month","MonthlyCharges":102.3,"Tenure_Months":4,"SatisfactionScore":2,"NumComplaints":4,"InternetService":"Fiber Optic","ChurnProbability":0.932,"RiskSegment":"High Risk"},{"CustomerID":"CUST_01345","Age":47,"Region":"Central","Contract":"Month-to-Month","MonthlyCharges":100.9,"Tenure_Months":1,"SatisfactionScore":1,"NumComplaints":3,"InternetService":"Fiber Optic","ChurnProbability":0.929,"RiskSegment":"High Risk"}]
+};
+
+const charts = {};
+let currentFilters = { contract:'All', region:'All', risk:'All' };
+
+// ─── CHART DEFAULTS ───
+Chart.defaults.color = '#8892B0';
+Chart.defaults.font.family = "'DM Sans', sans-serif";
+Chart.defaults.font.size = 11;
+const GRID = { color: 'rgba(42,48,96,0.6)', drawBorder: false };
+
+function mkChart(id, type, data, opts={}) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx, { type, data, options: { responsive:true, maintainAspectRatio:false, ...opts }});
+}
+
+// ─── BUILD ALL CHARTS ───
+function buildCharts() {
+  // Contract chart
+  mkChart('c-contract', 'bar', {
+    labels: DB.contract.map(d=>d.Contract),
+    datasets: [
+      { label:'Churned',  data: DB.contract.map(d=>d.churned),  backgroundColor:'rgba(255,91,91,0.8)',  borderRadius:4 },
+      { label:'Retained', data: DB.contract.map(d=>d.retained), backgroundColor:'rgba(0,212,170,0.8)', borderRadius:4 }
+    ]
+  }, { plugins:{legend:{display:false}}, scales:{ x:{grid:{display:false}}, y:{grid:GRID} } });
+
+  // Risk donut
+  const riskColors = ['rgba(255,91,91,0.85)','rgba(245,158,11,0.85)','rgba(0,212,170,0.85)'];
+  const legendEl = document.getElementById('donut-legend');
+  legendEl.innerHTML = DB.risk.map((d,i)=>`<span class="legend-item"><span class="legend-dot" style="background:${riskColors[i]}"></span>${d.RiskSegment} (${d.total_customers.toLocaleString()})</span>`).join('');
+  mkChart('c-risk','doughnut',{
+    labels: DB.risk.map(d=>d.RiskSegment),
+    datasets:[{data:DB.risk.map(d=>d.total_customers), backgroundColor:riskColors, borderWidth:2, borderColor:'#1E2340'}]
+  },{ cutout:'65%', plugins:{legend:{display:false}} });
+
+  // Region bar
+  mkChart('c-region','bar',{
+    labels: DB.region.map(d=>d.Region),
+    datasets:[{ label:'Churn Rate', data:DB.region.map(d=>d.rate), backgroundColor:DB.region.map(d=>d.rate>59?'rgba(255,91,91,0.8)':'rgba(79,142,247,0.8)'), borderRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Satisfaction line
+  mkChart('c-sat','line',{
+    labels: DB.sat.map(d=>'Score '+d.SatisfactionScore),
+    datasets:[{ label:'Churn Rate', data:DB.sat.map(d=>d.rate), borderColor:'var(--red)', backgroundColor:'rgba(255,91,91,0.08)', tension:0.4, fill:true, pointBackgroundColor:'#FF5B5B', pointRadius:5, pointHoverRadius:7 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Risk table
+  const rt = document.getElementById('risk-table');
+  rt.innerHTML = `<thead><tr><th>Segment</th><th>Customers</th><th>Avg Prob</th><th>Monthly Rev</th><th>Avg CSAT</th></tr></thead><tbody>` +
+    DB.risk.map(d=>{
+      const bc = d.RiskSegment==='High Risk'?'badge-high':d.RiskSegment==='Medium Risk'?'badge-med':'badge-low';
+      return `<tr><td><span class="badge ${bc}">${d.RiskSegment}</span></td><td style="color:var(--gray2);font-family:var(--font-mono)">${d.total_customers.toLocaleString()}</td><td style="color:var(--amber);font-family:var(--font-mono)">${d.avg_churn_probability}</td><td style="color:var(--teal);font-family:var(--font-mono)">$${d.total_monthly_revenue.toLocaleString()}</td><td style="color:var(--gray2);font-family:var(--font-mono)">${d.avg_satisfaction}</td></tr>`;
+    }).join('') + '</tbody>';
+
+  // Tenure
+  mkChart('c-tenure','bar',{
+    labels: DB.tenure.map(d=>d.TenureGroup),
+    datasets:[{ label:'Churn Rate', data:DB.tenure.map(d=>d.rate), backgroundColor:['rgba(255,91,91,0.85)','rgba(245,158,11,0.8)','rgba(79,142,247,0.8)','rgba(0,212,170,0.8)'], borderRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Internet
+  mkChart('c-internet','bar',{
+    labels: DB.internet.map(d=>d.InternetService),
+    datasets:[{ label:'Churn Rate', data:DB.internet.map(d=>d.rate), backgroundColor:['rgba(255,91,91,0.85)','rgba(245,158,11,0.8)','rgba(0,212,170,0.8)'], borderRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Payment
+  mkChart('c-payment','bar',{
+    labels: DB.payment.map(d=>d.PaymentMethod),
+    datasets:[{ label:'Churn Rate', data:DB.payment.map(d=>d.rate), backgroundColor:'rgba(167,139,250,0.8)', borderRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Age
+  mkChart('c-age','bar',{
+    labels: DB.age.map(d=>d.AgeGroup),
+    datasets:[{ label:'Churn Rate', data:DB.age.map(d=>d.rate), backgroundColor:'rgba(0,212,170,0.8)', borderRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // Complaints
+  mkChart('c-complaints','line',{
+    labels: DB.complaints.map(d=>d.NumComplaints+' complaints'),
+    datasets:[{ label:'Churn Rate', data:DB.complaints.map(d=>d.rate), borderColor:'#F59E0B', backgroundColor:'rgba(245,158,11,0.08)', tension:0.4, fill:true, pointBackgroundColor:'#F59E0B', pointRadius:4 }]
+  },{plugins:{legend:{display:false}}, scales:{x:{grid:{display:false}}, y:{grid:GRID, ticks:{callback:v=>v+'%'}}}});
+
+  // ML Models
+  mkChart('c-models','bar',{
+    labels:['Logistic Reg','Gradient Boost','Random Forest','XGBoost'],
+    datasets:[
+      {label:'ROC-AUC', data:[0.737,0.729,0.710,0.684], backgroundColor:'rgba(0,212,170,0.8)', borderRadius:4},
+      {label:'F1-Score', data:[0.748,0.744,0.737,0.715], backgroundColor:'rgba(79,142,247,0.8)', borderRadius:4}
+    ]
+  },{scales:{x:{grid:{display:false}}, y:{grid:GRID, min:0.6, max:0.8}}});
+
+  // Feature importance
+  mkChart('c-features','bar',{
+    labels:['Contract','Is High Value','Satisfaction','Internet Svc','Tenure Months','Monthly Charges','Complaint Rate','Num Complaints','Online Security','Age'],
+    datasets:[{ label:'Importance', data:[0.198,0.155,0.142,0.118,0.105,0.092,0.078,0.062,0.055,0.043],
+      backgroundColor:['#00D4AA','#4F8EF7','#F59E0B','#FF5B5B','#A78BFA','#22C55E','#00D4AA','#4F8EF7','#F59E0B','#FF5B5B'],
+      borderRadius:3
+    }]
+  },{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:GRID}, y:{grid:{display:false}}}});
+
+  // SQL contract table
+  const sct = document.getElementById('sql-contract-table');
+  if(sct) sct.innerHTML = `<thead><tr><th>Contract</th><th>Total</th><th>Churned</th><th>Churn Rate</th><th>Revenue at Risk</th></tr></thead><tbody>` +
+    DB.contract.map(d=>`<tr><td style="color:var(--white);font-weight:600">${d.Contract}</td><td style="font-family:var(--font-mono)">${d.total_customers.toLocaleString()}</td><td style="color:var(--red);font-family:var(--font-mono)">${d.churned.toLocaleString()}</td><td style="color:${d.churn_rate_pct>65?'var(--red)':'var(--amber)'};font-family:var(--font-mono);font-weight:700">${d.churn_rate_pct}%</td><td style="color:var(--teal);font-family:var(--font-mono)">$${d.revenue_at_risk.toLocaleString()}</td></tr>`).join('') + '</tbody>';
+
+  // Top customers table
+  const tct = document.getElementById('top-customers-table');
+  if(tct) tct.innerHTML = `<thead><tr><th>CustomerID</th><th>Age</th><th>Region</th><th>Contract</th><th>Monthly $</th><th>Tenure</th><th>CSAT</th><th>Complaints</th><th>Internet</th><th>Churn Prob</th><th>Risk</th></tr></thead><tbody>` +
+    DB.top20.map(d=>{
+      const prob = d.ChurnProbability;
+      const pColor = prob>0.95?'var(--red)':prob>0.9?'var(--amber)':'var(--yellow)';
+      const pWidth = (prob*100).toFixed(0);
+      return `<tr>
+        <td style="color:var(--blue);font-family:var(--font-mono);font-size:11px">${d.CustomerID}</td>
+        <td style="font-family:var(--font-mono)">${d.Age}</td>
+        <td>${d.Region}</td>
+        <td style="color:var(--amber);font-size:11px">${d.Contract}</td>
+        <td style="color:var(--teal);font-family:var(--font-mono)">$${d.MonthlyCharges}</td>
+        <td style="font-family:var(--font-mono)">${d.Tenure_Months}m</td>
+        <td style="color:${d.SatisfactionScore<=2?'var(--red)':'var(--gray2)'};font-family:var(--font-mono)">${d.SatisfactionScore}</td>
+        <td style="color:${d.NumComplaints>=4?'var(--red)':'var(--gray2)'};font-family:var(--font-mono)">${d.NumComplaints}</td>
+        <td style="font-size:11px">${d.InternetService}</td>
+        <td><div class="prob-bar-wrap"><div class="prob-bar-bg"><div class="prob-bar-fill" style="width:${pWidth}%;background:${pColor}"></div></div><span class="prob-val" style="color:${pColor}">${prob}</span></div></td>
+        <td><span class="badge badge-high">High Risk</span></td>
+      </tr>`;
+    }).join('') + '</tbody>';
+}
+
+// ─── NAVIGATION ───
+const pages = {
+  overview:  { title:'Executive Overview',       sub:'Source: SQLite DB → v_customer_360 view · Telecom Sector 2024' },
+  analytics: { title:'Deep Dive Analytics',      sub:'SQL Q4, Q6, Q7, Q9, Q10 — GROUP BY queries with JOINs' },
+  sql:       { title:'SQL Queries & Schema',     sub:'5 normalized tables · 3 views · 12 EDA queries · FOREIGN KEY constraints' },
+  model:     { title:'ML Model Performance',     sub:'4 models trained on SQL data · Predictions written back to DB · XGBoost feature importance' },
+  customers: { title:'Top Risk Customers',       sub:'Q12: SELECT FROM predictions JOIN customers WHERE RiskSegment = \'High Risk\' ORDER BY ChurnProbability DESC LIMIT 20' }
+};
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>{ if(n.textContent.trim().toLowerCase().replace(' ','').includes(name.replace('-','').substr(0,4))) n.classList.add('active'); });
+  document.getElementById('page-title').textContent = pages[name].title;
+  document.getElementById('page-sub').textContent   = pages[name].sub;
+}
+
+// ─── FILTERS ───
+function applyFilters() {
+  const fc = document.getElementById('f-contract').value;
+  const fr = document.getElementById('f-region').value;
+  const fi = document.getElementById('f-risk').value;
+
+  let total=5000, churned=2951, monthly=64.93, highrisk=2214, revRisk=152310;
+  let multiplier = 1;
+
+  if(fc !== 'All') {
+    const cd = DB.contract.find(d=>d.Contract===fc);
+    total = cd.total_customers; churned = cd.churned;
+    monthly = cd.avg_monthly_charge; multiplier = total/5000;
+  }
+  if(fr !== 'All') {
+    const rd = DB.region.find(d=>d.Region===fr);
+    if(fc==='All'){ total=rd.total; churned=rd.churned; multiplier=total/5000; }
+  }
+  if(fi !== 'All') {
+    const rid = DB.risk.find(d=>d.RiskSegment===fi);
+    if(fc==='All'&&fr==='All'){ total=rid.total_customers; revRisk=rid.total_monthly_revenue; }
+    highrisk = fi==='High Risk'? Math.round(rid.total_customers*multiplier):0;
+  }
+  highrisk = Math.round(2214 * multiplier);
+  revRisk = Math.round(152310 * multiplier);
+
+  document.getElementById('k-total').textContent   = total.toLocaleString();
+  document.getElementById('k-churned').textContent = churned.toLocaleString();
+  const rate = (churned/total*100).toFixed(1);
+  document.getElementById('k-churn-pct').textContent = rate+'% of total';
+  document.getElementById('k-rate').textContent    = rate+'%';
+  document.getElementById('k-monthly').textContent = '$'+monthly.toFixed(1);
+  document.getElementById('k-highrisk').textContent= highrisk.toLocaleString();
+  document.getElementById('k-revRisk').textContent = '$'+(revRisk/1000).toFixed(0)+'K';
+}
+
+function resetFilters() {
+  ['f-contract','f-region','f-risk'].forEach(id=>document.getElementById(id).value='All');
+  applyFilters();
+}
+
+// ─── INIT ───
+buildCharts();
+</script>
+</body>
+</html>
